@@ -32,15 +32,15 @@ def test_add_contributor(test_db):
     src.wallet_registry.database.get_db_context = mock_get_db_context
     
     try:
-        # Test valid contributor
+        # Test valid contributor (using a valid base58 Solana address)
         contributor = registry.add_contributor(
             username="alice",
-            wallet_address="5TtTYYNTh5LDQKuDp5kb6vzXvw9hZGXQZq5vKDPwL9bx",
+            wallet_address="7dHbWXmci3dT8UFYWYZweBLXgycu7Y3iL6trKn1Y7ARj",
             github_username="alice-dev"
         )
         
         assert contributor.username == "alice"
-        assert contributor.wallet_address == "5TtTYYNTh5LDQKuDp5kb6vzXvw9hZGXQZq5vKDPwL9bx"
+        assert contributor.wallet_address == "7dHbWXmci3dT8UFYWYZweBLXgycu7Y3iL6trKn1Y7ARj"
         assert contributor.github_username == "alice-dev"
         assert contributor.total_points == 0
         

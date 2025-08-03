@@ -21,9 +21,9 @@ class WalletRegistry:
         email: Optional[str] = None
     ) -> Contributor:
         """Add a new contributor to the registry."""
-        # Validate wallet address
+        # Validate wallet address (Pubkey constructor expects base58 string)
         try:
-            Pubkey(wallet_address)
+            Pubkey.from_string(wallet_address)
         except:
             raise ValueError(f"Invalid Solana wallet address: {wallet_address}")
         

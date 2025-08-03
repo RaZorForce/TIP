@@ -6,7 +6,7 @@ import logging
 
 from ..token_manager.spl_token import TokenManager
 from ..token_manager.utils import get_admin_keypair
-from ..wallet_registry.models import Distribution, DistributionDetail
+from ..wallet_registry.models import Distribution, DistributionDetail, ContributorTokenBalance
 from ..wallet_registry.database import get_db_context
 from ..scoring.scoring_engine import ScoringEngine
 from ..config.settings import settings
@@ -77,7 +77,7 @@ class TokenDistributor:
             allocations=allocations['allocations']
         )
         
-        # Update distribution status
+        # Update distribution status and vault
         with get_db_context() as db:
             distribution = db.query(Distribution).filter(
                 Distribution.id == distribution_id
@@ -90,6 +90,13 @@ class TokenDistributor:
             
             distribution.completed_at = datetime.utcnow()
             distribution.transaction_signatures = results['signatures']
+            
+            # Update vault after successful distribution
+            if results['tokens_distributed'] > 0:
+                from ..revenue.revenue_distributor import RevenueDistributor
+                revenue_distributor = RevenueDistributor()
+                revenue_distributor.update_vault_after_distribution(results['tokens_distributed'])
+            
             db.commit()
         
         return {
@@ -181,11 +188,12 @@ class TokenDistributor:
             detail_id = detail.id
         
         try:
-            # Execute token transfer
+            # Execute token transfer using new mint_and_freeze method for non-transferable tokens
             destination = Pubkey(allocation['wallet_address'])
-            signature = await token_manager.mint_tokens(
+            signature = await token_manager.mint_and_freeze_tokens(
                 destination=destination,
-                amount=allocation['tokens']
+                amount=allocation['tokens'],
+                freeze_after_mint=True  # Make tokens non-transferable
             )
             
             # Update detail record with success
@@ -204,6 +212,23 @@ class TokenDistributor:
                 ).first()
                 if contributor:
                     contributor.total_tokens_received += allocation['tokens']
+                
+                # Update or create contributor token balance record
+                balance = db.query(ContributorTokenBalance).filter(
+                    ContributorTokenBalance.contributor_id == allocation['contributor_id']
+                ).first()
+                
+                if not balance:
+                    balance = ContributorTokenBalance(
+                        contributor_id=allocation['contributor_id'],
+                        tokens_earned=allocation['tokens'],
+                        tokens_available=allocation['tokens']
+                    )
+                    db.add(balance)
+                else:
+                    balance.tokens_earned += allocation['tokens']
+                    balance.tokens_available += allocation['tokens']
+                    balance.last_updated = datetime.utcnow()
                 
                 db.commit()
             

@@ -1,6 +1,7 @@
 from pydantic import BaseModel, Field, validator
 from typing import Optional, Dict, Any, List
 from datetime import datetime
+from decimal import Decimal
 from solders.pubkey import Pubkey
 
 
@@ -14,7 +15,7 @@ class ContributorCreate(BaseModel):
     @validator('wallet_address')
     def validate_wallet_address(cls, v):
         try:
-            Pubkey(v)
+            Pubkey.from_string(v)
         except:
             raise ValueError('Invalid Solana wallet address')
         return v
@@ -30,7 +31,7 @@ class ContributorUpdate(BaseModel):
     def validate_wallet_address(cls, v):
         if v:
             try:
-                Pubkey(v)
+                Pubkey.from_string(v)
             except:
                 raise ValueError('Invalid Solana wallet address')
         return v
@@ -116,3 +117,109 @@ class ContributorStats(BaseModel):
     recent_contributions: List[ContributionResponse]
     total_points: int
     total_tokens_received: int
+
+
+# Revenue Management Schemas
+
+class ProjectCreate(BaseModel):
+    name: str = Field(..., min_length=1, max_length=100)
+    description: Optional[str] = Field(None, max_length=500)
+
+
+class ProjectResponse(BaseModel):
+    id: int
+    name: str
+    description: Optional[str]
+    is_active: bool
+    created_at: datetime
+    updated_at: Optional[datetime]
+    
+    class Config:
+        from_attributes = True
+
+
+class RevenueEventCreate(BaseModel):
+    project_id: int
+    event_type: str = Field(..., min_length=1, max_length=50)
+    total_revenue: float = Field(..., gt=0)
+    contributor_allocation_percentage: float = Field(..., ge=0, le=100)
+    currency: str = Field("USD", max_length=10)
+    description: Optional[str] = Field(None, max_length=500)
+
+
+class RevenueEventResponse(BaseModel):
+    id: int
+    project_id: int
+    event_type: str
+    total_revenue: float
+    contributor_allocation_percentage: float
+    contributor_pool_amount: float
+    currency: str
+    description: Optional[str]
+    total_tokens_at_snapshot: int
+    tokens_per_dollar: float
+    status: str
+    snapshot_date: datetime
+    created_at: datetime
+    processed_at: Optional[datetime]
+    
+    class Config:
+        from_attributes = True
+
+
+class TokenRedemptionCreate(BaseModel):
+    revenue_event_id: int
+    tokens_to_redeem: int = Field(..., gt=0)
+    payout_currency: str = Field("USDC", max_length=10)
+
+
+class TokenRedemptionResponse(BaseModel):
+    id: int
+    revenue_event_id: int
+    contributor_id: int
+    tokens_redeemed: int
+    tokens_remaining: int
+    payout_amount: float
+    payout_currency: str
+    wallet_address: str
+    transaction_signature: Optional[str]
+    status: str
+    error_message: Optional[str]
+    created_at: datetime
+    processed_at: Optional[datetime]
+    
+    class Config:
+        from_attributes = True
+
+
+class TokenBalanceResponse(BaseModel):
+    tokens_earned: int
+    tokens_available: int
+    tokens_redeemed: int
+    unrealized_value: float
+    total_payouts_received: float
+    last_updated: datetime
+
+
+class ContributorPortfolioResponse(BaseModel):
+    contributor: ContributorResponse
+    token_balance: TokenBalanceResponse
+    redemption_history: List[TokenRedemptionResponse]
+    available_revenue_events: List[RevenueEventResponse]
+
+
+class VaultStatusResponse(BaseModel):
+    total_tokens_minted: int
+    tokens_distributed: int
+    tokens_in_vault: int
+    total_revenue_allocated: float
+    vault_value_per_token: float
+    last_updated: datetime
+
+
+class RedemptionCalculationResponse(BaseModel):
+    tokens_to_redeem: int
+    estimated_payout: float
+    tokens_remaining: int
+    value_per_token: float
+    payout_currency: str

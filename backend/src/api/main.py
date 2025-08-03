@@ -1,9 +1,9 @@
-from fastapi import FastAPI, HTTPException, Depends, Header
+from fastapi import FastAPI, Depends
 from fastapi.middleware.cors import CORSMiddleware
-from typing import Optional
 import logging
 
-from .routers import contributors, contributions, distributions, leaderboard
+from .routers import contributors, contributions, distributions, leaderboard, revenue, redemptions
+from .auth import verify_api_key
 from ..config.settings import settings
 from ..wallet_registry.database import init_db
 
@@ -30,16 +30,6 @@ app.add_middleware(
 )
 
 
-# API Key authentication dependency
-async def verify_api_key(x_api_key: Optional[str] = Header(None)):
-    """Verify API key if configured."""
-    if settings.api_keys:
-        if not x_api_key or x_api_key not in settings.api_keys:
-            raise HTTPException(
-                status_code=401,
-                detail="Invalid or missing API key"
-            )
-    return x_api_key
 
 
 # Include routers
@@ -68,6 +58,20 @@ app.include_router(
     leaderboard.router,
     prefix=f"{settings.api_prefix}/leaderboard",
     tags=["leaderboard"],
+    dependencies=[Depends(verify_api_key)]
+)
+
+app.include_router(
+    revenue.router,
+    prefix=f"{settings.api_prefix}/revenue",
+    tags=["revenue"],
+    dependencies=[Depends(verify_api_key)]
+)
+
+app.include_router(
+    redemptions.router,
+    prefix=f"{settings.api_prefix}/redemptions",
+    tags=["redemptions"],
     dependencies=[Depends(verify_api_key)]
 )
 

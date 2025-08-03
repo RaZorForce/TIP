@@ -16,8 +16,12 @@ from spl.token.instructions import (
     get_associated_token_address,
     transfer_checked,
     mint_to_checked,
+    freeze_account,
+    thaw_account,
     MintToCheckedParams,
-    TransferCheckedParams
+    TransferCheckedParams,
+    FreezeAccountParams,
+    ThawAccountParams
 )
 import spl.token.instructions as spl_token
 
@@ -43,8 +47,12 @@ class TokenManager:
         decimals: int = 9,
         freeze_authority: Optional[Pubkey] = None
     ) -> Tuple[Pubkey, str]:
-        """Create a new SPL token mint."""
+        """Create a new SPL token mint with freeze authority for non-transferable tokens."""
         mint_keypair = Keypair()
+        
+        # Use admin as freeze authority if not specified (for non-transferable tokens)
+        if freeze_authority is None:
+            freeze_authority = self.admin_keypair.pubkey()
         
         # Create mint account
         token = await AsyncToken.create_mint(
@@ -207,3 +215,104 @@ class TokenManager:
         )
         
         return int(response.value.amount)
+    
+    async def freeze_token_account(self, account: Pubkey) -> str:
+        """Freeze a token account to prevent transfers (make non-transferable)."""
+        if not self.token_mint:
+            raise ValueError("Token mint not set")
+        
+        ix = freeze_account(
+            FreezeAccountParams(
+                program_id=TOKEN_PROGRAM_ID,
+                account=account,
+                mint=self.token_mint,
+                authority=self.admin_keypair.pubkey()
+            )
+        )
+        
+        transaction = Transaction()
+        transaction.add(set_compute_unit_price(5000))
+        transaction.add(ix)
+        
+        response = await self.client.send_transaction(
+            transaction,
+            self.admin_keypair,
+            opts={"skip_confirmation": False, "preflight_commitment": Confirmed}
+        )
+        
+        return str(response.value)
+    
+    async def thaw_token_account(self, account: Pubkey) -> str:
+        """Thaw a token account to allow transfers (temporary for redemptions)."""
+        if not self.token_mint:
+            raise ValueError("Token mint not set")
+        
+        ix = thaw_account(
+            ThawAccountParams(
+                program_id=TOKEN_PROGRAM_ID,
+                account=account,
+                mint=self.token_mint,
+                authority=self.admin_keypair.pubkey()
+            )
+        )
+        
+        transaction = Transaction()
+        transaction.add(set_compute_unit_price(5000))
+        transaction.add(ix)
+        
+        response = await self.client.send_transaction(
+            transaction,
+            self.admin_keypair,
+            opts={"skip_confirmation": False, "preflight_commitment": Confirmed}
+        )
+        
+        return str(response.value)
+    
+    async def mint_and_freeze_tokens(
+        self,
+        destination: Pubkey,
+        amount: int,
+        freeze_after_mint: bool = True
+    ) -> str:
+        """Mint tokens to a wallet and optionally freeze the account to make them non-transferable."""
+        if not self.token_mint:
+            raise ValueError("Token mint not set")
+        
+        # Ensure destination has token account
+        token_account = await self.get_or_create_associated_token_account(destination)
+        
+        # Create mint instruction
+        mint_ix = mint_to_checked(
+            MintToCheckedParams(
+                program_id=TOKEN_PROGRAM_ID,
+                mint=self.token_mint,
+                dest=token_account,
+                mint_authority=self.admin_keypair.pubkey(),
+                amount=amount,
+                decimals=settings.token_decimals
+            )
+        )
+        
+        transaction = Transaction()
+        transaction.add(set_compute_unit_price(5000))
+        transaction.add(mint_ix)
+        
+        # Optionally freeze the account after minting to prevent transfers
+        if freeze_after_mint:
+            freeze_ix = freeze_account(
+                FreezeAccountParams(
+                    program_id=TOKEN_PROGRAM_ID,
+                    account=token_account,
+                    mint=self.token_mint,
+                    authority=self.admin_keypair.pubkey()
+                )
+            )
+            transaction.add(freeze_ix)
+        
+        response = await self.client.send_transaction(
+            transaction,
+            self.admin_keypair,
+            opts={"skip_confirmation": False, "preflight_commitment": Confirmed}
+        )
+        
+        return str(response.value)
