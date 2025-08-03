@@ -1,0 +1,20 @@
+[project]
+name = "token-incentive-backend"
+version = "0.1.0"
+description = "Backend for managing SPL token rewards for contributors"
+readme = "README.md"
+requires-python = ">=3.12"
+dependencies = [
+    "solana>=0.34.3",
+    "solders>=0.21.0",
+    "fastapi>=0.115.5",
+    "uvicorn>=0.32.1",
+    "pydantic>=2.10.3",
+    "pydantic-settings>=2.6.1",
+    "python-dotenv>=1.0.1",
+    "httpx>=0.28.1",
+    "SQLAlchemy>=2.0.36",
+    "alembic>=1.14.0",
+    "pytest>=8.3.4",
+    "pytest-asyncio>=0.25.0",
+]
